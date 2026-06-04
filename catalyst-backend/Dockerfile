@@ -87,7 +87,12 @@ RUN apk add --no-cache curl
 
 WORKDIR /app
 
-# Copy production-only node_modules from builder
+# Copy production-only node_modules from builder.
+# With node-linker=hoisted + shamefully-hoist=true, pnpm places ALL packages
+# flat in /app/node_modules (the monorepo root). We must copy root modules
+# first, then overlay catalyst-backend/node_modules on top so the Prisma
+# materialisation (which was explicitly copied there) takes precedence.
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/catalyst-backend/node_modules ./node_modules
 
 # Copy compiled JavaScript and source maps

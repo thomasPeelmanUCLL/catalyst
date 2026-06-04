@@ -11,10 +11,6 @@ WORKDIR /app
 RUN apk add --no-cache python3 make g++
 
 # Create a minimal monorepo root so pnpm can resolve workspace dependencies.
-# The root pnpm-lock.yaml + .npmrc + pnpm-workspace.yaml drive the install,
-# but only the backend workspace is materialised in the image.
-# devDeps here must match the root package.json specifiers — pnpm
-# --frozen-lockfile validates the lockfile specifiers match the manifest.
 COPY pnpm-lock.yaml .npmrc ./
 COPY pnpm-workspace.yaml ./
 RUN printf '%s\n' '{"name":"catalyst","private":true,"devDependencies":{"@commitlint/cli":"^21.0.2","@commitlint/config-conventional":"^21.0.2","husky":"^9.1.7","typescript":"~6.0.3"}}' > package.json
@@ -65,10 +61,7 @@ RUN PRISMA_ENGINE_DIR=$(cat /tmp/prisma-engine-dir.txt); \
       cp -rL /app/node_modules/@prisma/adapter-pg /app/catalyst-backend/node_modules/@prisma/adapter-pg; \
     fi
 
-# Dereference ALL pnpm symlinks in node_modules into real files.
-# pnpm stores packages under .pnpm/ and creates directory symlinks pointing
-# into it. Docker COPY --from silently drops directory symlinks, leaving
-# broken references in the runtime image. cp -rL resolves everything.
+# Dereference ALL pnpm symlinks into real files so Docker COPY --from works.
 RUN cp -rL /app/catalyst-backend/node_modules /app/node_modules_final
 
 # Stage 2: Runtime - clean image without build tools or dev dependencies
@@ -119,4 +112,6 @@ EXPOSE 3000 2022
 ENV NODE_ENV=production
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
-CMD ["node", "dist/index.js"]
+# --experimental-specifier-resolution=node allows extensionless ESM imports
+# produced by moduleResolution=bundler (the tsconfig used in this project).
+CMD ["node", "--experimental-specifier-resolution=node", "dist/index.js"]

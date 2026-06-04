@@ -81,6 +81,9 @@ COPY --from=builder /app/catalyst-backend/prisma ./prisma
 COPY --from=builder /app/catalyst-backend/package.json ./package.json
 COPY --from=builder /app/catalyst-backend/tsconfig.json ./tsconfig.json
 
+# Copy the ESM loader hook that resolves extensionless relative imports
+COPY catalyst-backend/esm-loader.mjs ./esm-loader.mjs
+
 # Copy shared types (resolved by tsconfig paths at runtime for source maps)
 RUN mkdir -p ../catalyst-shared
 COPY --from=builder /app/catalyst-shared/types.ts ../catalyst-shared/types.ts
@@ -112,6 +115,7 @@ EXPOSE 3000 2022
 ENV NODE_ENV=production
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
-# --experimental-specifier-resolution=node allows extensionless ESM imports
-# produced by moduleResolution=bundler (the tsconfig used in this project).
-CMD ["node", "--experimental-specifier-resolution=node", "dist/index.js"]
+# --import registers the ESM hook before any module is loaded.
+# It resolves extensionless relative imports (./db -> ./db.js) which
+# moduleResolution=bundler emits but Node 22 ESM rejects without a hook.
+CMD ["node", "--import", "/app/esm-loader.mjs", "dist/index.js"]
